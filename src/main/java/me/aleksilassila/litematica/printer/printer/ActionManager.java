@@ -7,6 +7,7 @@ import me.aleksilassila.litematica.printer.Reference;
 import me.aleksilassila.litematica.printer.config.Configs;
 import me.aleksilassila.litematica.printer.mixin_extension.MultiPlayerGameModeExtension;
 import me.aleksilassila.litematica.printer.network.client.GuardedPlacementClient;
+import me.aleksilassila.litematica.printer.network.client.ServerProtocolProbe;
 import me.aleksilassila.litematica.printer.utils.mods.QuickShulkerBridge;
 import me.aleksilassila.litematica.printer.utils.minecraft.DirectionUtils;
 import me.aleksilassila.litematica.printer.utils.InventoryUtils;
@@ -222,9 +223,13 @@ public class ActionManager {
             EasyPlaceUtils.setHandling(true);
         }
         //#endif
-        try (GuardedPlacementClient guarded = new GuardedPlacementClient(
-                click.placementPos, click.beforePlacementState, click.expectedHitState,
-                click.expectedPlacementState, player.getMainHandItem(), InventoryUtils.getSelectedSlot(player.getInventory()))) {
+        GuardedPlacementClient guarded = ServerProtocolProbe.guardedPlacementSupported()
+                ? new GuardedPlacementClient(
+                        click.placementPos, click.beforePlacementState, click.expectedHitState,
+                        click.expectedPlacementState, player.getMainHandItem(),
+                        InventoryUtils.getSelectedSlot(player.getInventory()))
+                : null;
+        try {
             BlockHitResult blockHitResult = new BlockHitResult(hitVec, click.side, click.target, false);
             for (int i = 0; i < click.repeatCount; i++) {
                 if (reserveAllowance <= 0) {
@@ -246,8 +251,11 @@ public class ActionManager {
                 }
             }
             // A prediction may return FAIL after dispatch. The sequenced server reply decides its outcome.
-            accepted |= guarded.wasSent();
+            accepted |= guarded != null && guarded.wasSent();
         } finally {
+            if (guarded != null) {
+                guarded.close();
+            }
             //#if MC > 12100
             if (!litematicaEasyPlaceWasHandling) {
                 EasyPlaceUtils.setHandling(false);

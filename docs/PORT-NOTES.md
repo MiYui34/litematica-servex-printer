@@ -161,6 +161,25 @@ Fabric Loader + Fabric API + MaLiLib + Litematica（版本见各 `versions/*/gra
 - 回执只发送给装有本模组客户端的玩家（`ServerPlayNetworking.canSend`）；
 - 不引入任何新的服务端权限：回执只是把原版已经发生的放置/破坏结果告知发起者。
 
+### 6.5 在「只装了旧打印机」的服务端上
+
+客户端每条连接只判定一次（`network/client/ServerProtocolProbe.java`）：
+
+- 服务端广告了 `guarded_use_item_on_v1` → 走带序号校验的点击（要求服务端也装本模组且版本支持该通道）。
+- 否则 → **完全走原版包**，发包序列与 SGU 打印机一致，服务端不需要本模组的任何代码：
+
+| 步骤 | 客户端发出的包 | 说明 |
+| --- | --- | --- |
+| 看向目标 | `ServerboundMovePlayerPacket`（Rot） | 与 SGU 相同；水平视线时先转身，下一 tick 才点 |
+| 切换主手物品 | `ServerboundContainerClickPacket`（SWAP）/ `ServerboundSetCarriedItemPacket` | `placeUsePacket=true` 时用点击包，否则 `handleContainerInput` |
+| 放置 | `ServerboundUseItemOnPacket`（hand, hit, sequence） | 原版包，带预测序号 |
+| 潜行 | `ServerboundPlayerInputPacket` | 26.x 原版写法 |
+| 破坏 | `ServerboundPlayerActionPacket` | 原版包 |
+| 告示牌 | `ServerboundSignUpdatePacket` | 原版包 |
+
+因此「旧服务端 + 新客户端」既不需要远程开容器，也不需要服务端安装本模组；代价是材料必须放在玩家自己的背包
+（含快捷潜影盒）里，跨容器取料只在装了本模组的服务端上可用。
+
 ## 7. 高延迟服务器上的建议设置
 
 远端服务器（RTT 上百毫秒）上，「多放 / 错放」可能来自客户端本地世界还没收到方块更新，
