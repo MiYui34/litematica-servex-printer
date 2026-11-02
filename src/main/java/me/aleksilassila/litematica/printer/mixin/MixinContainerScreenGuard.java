@@ -24,14 +24,17 @@ public abstract class MixinContainerScreenGuard {
 
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void suppressAutomatedQuickShulkerScreen(@Nullable Screen screen, CallbackInfo ci) {
-        boolean containerScreen = screen instanceof AbstractContainerScreen<?>;
-        if (containerScreen
-                && QuickShulkerBridge.shouldSuppressContainerScreen(
-                        ((AbstractContainerScreen<?>) screen).getMenu().containerId
-                )) {
+        if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
+            return;
+        }
+        int containerId = containerScreen.getMenu().containerId;
+        // While an automated open is in flight the screen belongs to the box we opened ourselves.
+        // Its container id is only known after the server contents confirm the box, so suppressing
+        // by id alone lets the window flash open for a frame or two on every material switch.
+        boolean automatedOpenInProgress = QuickShulkerBridge.isOpenHandler();
+        if (automatedOpenInProgress || QuickShulkerBridge.shouldSuppressContainerScreen(containerId)) {
             ModLoadUtils.closeScreen = QuickShulkerInvocationPolicy.consumeScreenToken(ModLoadUtils.closeScreen);
             ci.cancel();
-            return;
         }
     }
 }

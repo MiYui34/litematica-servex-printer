@@ -2,13 +2,20 @@ package me.aleksilassila.litematica.printer.handler;
 
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.litematica.world.WorldSchematic;
+import me.aleksilassila.litematica.printer.Reference;
 import me.aleksilassila.litematica.printer.utils.ConfigUtils;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
+
 /** Client-thread lifecycle for one feature module. */
 final class ModuleRuntimeLoop {
+    private static final long SLOW_MODULE_TICK_NANOS = 20_000_000L;
+    private static final long SLOW_MODULE_LOG_INTERVAL_NANOS = 5_000_000_000L;
+
     private final FeatureModuleBase owner;
     private long lastTickTime = -1L;
+    private long lastSlowLogNanos;
     private boolean inventoryRevisionInitialized;
     private long lastInventoryGainRevision;
     private boolean schematicIdentityInitialized;
@@ -36,16 +43,43 @@ final class ModuleRuntimeLoop {
         this.owner.scanEngine.beginTick(this.owner.level, schematic, context.gameTime);
         this.wakeForSchematicChange(schematic);
         this.owner.updatePlayerInteractionBox();
+        long preprocessStart = System.nanoTime();
         this.owner.preprocess();
+        long preprocessNanos = System.nanoTime() - preprocessStart;
         this.wakeForInventoryChange();
         if (!this.owner.isConfigAllowExecute()) {
             this.owner.resetScanRuntime();
             this.owner.resetPlayerTracking();
             return;
         }
-        if (!this.owner.runIterationIfNeeded()) {
+        long iterationStart = System.nanoTime();
+        boolean performed = this.owner.runIterationIfNeeded();
+        long iterationNanos = System.nanoTime() - iterationStart;
+        if (!performed) {
             this.owner.resetPlayerTracking();
         }
+        this.reportSlowModuleTick(preprocessNanos, iterationNanos);
+    }
+
+    /**
+     * Prints one warning per few seconds when a single print tick dominates the client tick. The
+     * split between scanning preparation and the placement loop is what tells the two apart:
+     * preparation covers selection sources, target queues and workflow scheduling, the iteration
+     * part covers candidate scanning plus the actual clicks.
+     */
+    private void reportSlowModuleTick(long preprocessNanos, long iterationNanos) {
+        long totalNanos = preprocessNanos + iterationNanos;
+        if (totalNanos < SLOW_MODULE_TICK_NANOS) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (now - this.lastSlowLogNanos < SLOW_MODULE_LOG_INTERVAL_NANOS) {
+            return;
+        }
+        this.lastSlowLogNanos = now;
+        Reference.LOGGER.warn("[print] slow print tick: preprocess {} ms, iteration {} ms",
+                String.format(Locale.ROOT, "%.1f", preprocessNanos / 1_000_000.0),
+                String.format(Locale.ROOT, "%.1f", iterationNanos / 1_000_000.0));
     }
 
     void reset() {

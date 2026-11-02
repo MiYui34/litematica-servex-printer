@@ -103,6 +103,11 @@ public final class HudStatsManager implements RuntimeComponent {
         return this.printConfirmationTracker.isPending(pos);
     }
 
+    /** How many print placements are still waiting for the authoritative block state. */
+    public int pendingPrintPlacementCount() {
+        return this.printConfirmationTracker.pendingCount();
+    }
+
     public boolean isGuardedPrintPlacement(BlockPos pos) {
         return pos != null && this.printConfirmationTracker.isGuarded(pos);
     }

@@ -77,7 +77,25 @@
 
 只有在确实需要更高吞吐时才调大 `scanTimeBudgetMs`（上限 10ms），并且优先把 `每刻放置方块数`
 设成 2–4 这样的小数值，比设 0 更稳。若仍然卡顿，日志里会出现
-`[print] slow client tick: N ms (feature modules M ms)`（每 5 秒最多一条），可据此判断是模块内部还是外部（渲染）导致。
+`[print] slow client tick: N ms (feature modules M ms)`（每 5 秒最多一条），可据此判断是模块内部还是外部（渲染）导致；
+另有 `[print] slow print tick: preprocess X ms, iteration Y ms`（同样节流）用来区分「选区/队列准备」与
+「候选扫描 + 点击」两部分的开销。
+
+### 3.2 什么时候打印机必须停手（与 SGU 一致）
+
+原版 SGU 打印机的 `ModuleManager` 在「打开了容器」「正在切换物品」「需要处理交互」时直接跳过整个 tick，
+不做任何放置。本版保持同样的停顿条件，全部收敛在 `handler/TickScheduler.pauseForInventoryState`：
+
+- 快捷潜影盒的自动化会话进行中（`shouldPause()` / `isOpenHandler()`）——**任何容器界面打开时都不放置**，
+  因为此时主手还拿着潜影盒、光标/槽位正在同步，点下去会放下潜影盒或别的方块（这就是「放错方块」的主因）；
+- 玩家自己打开了任意容器（`player.containerMenu != inventoryMenu`）；
+- 背包切换尚未被服务端确认（`InventorySwitchGuard`）、光标上有物品、或有未释放的背包/容器租约。
+
+快捷潜影盒的界面不再「闪一下」：`MixinContainerScreenGuard` 在自动化开箱进行中直接取消 `setScreen`，
+不再等容器内容确认后按 containerId 关闭（那条路径会先弹一帧界面）。
+
+此外还有一道在途上限：没有任何配置项，`pendingPlacementLimit()` = `每刻放置方块数×2`（设 0 时取 10）。
+未确认的点击达到上限时整 tick 停手，避免预测窗口堆积成幽灵方块（表现为「服务端一直显示空气」而客户端已经画出方块）。
 
 ## 4. 构建
 

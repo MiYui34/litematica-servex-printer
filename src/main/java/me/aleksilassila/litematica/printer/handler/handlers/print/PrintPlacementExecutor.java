@@ -1,6 +1,7 @@
 package me.aleksilassila.litematica.printer.handler.handlers.print;
 
 import me.aleksilassila.litematica.printer.I18n;
+import me.aleksilassila.litematica.printer.Reference;
 import me.aleksilassila.litematica.printer.config.Configs;
 import me.aleksilassila.litematica.printer.core.action.ResourceLease;
 import me.aleksilassila.litematica.printer.handler.HudStatsManager;
@@ -47,6 +48,9 @@ public final class PrintPlacementExecutor {
     private final PlacementRateController placementRateController;
     private static final Item[] EMPTY_HAND_ITEMS = {Items.AIR};
     private static final long RESERVE_NOTICE_COOLDOWN_TICKS = 100L;
+    private static final long NOT_SENT_LOG_INTERVAL_NANOS = 200_000_000L;
+    private static int notSentLogBudget = 200;
+    private static long lastNotSentLogNanos;
     private long lastReserveNoticeTick = Long.MIN_VALUE;
 
     public PrintPlacementExecutor(
@@ -257,6 +261,7 @@ public final class PrintPlacementExecutor {
                 showReserveNotice(context, context.client.player.getMainHandItem());
             }
             this.hudStats.recordDeferred(HudStatsManager.Mode.PRINT, describeSendFailure(sendResult));
+            logNotSent(blockPos, sendResult);
             return PrintPlacementResult.cancelled(true);
         }
 
@@ -295,6 +300,27 @@ public final class PrintPlacementExecutor {
                     context.currentState,
                     context.level.getGameTime()
             );
+        }
+    }
+
+    /**
+     * A click that was planned but never left the client is indistinguishable from a ghost block in
+     * the world, so log the first few hundred occurrences with their reason. This is how a "the
+     * printer keeps showing air" report can be traced to the client dropping its own click.
+     */
+    private static void logNotSent(BlockPos pos, ActionPort.SendResult result) {
+        if (notSentLogBudget <= 0) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (now - lastNotSentLogNanos < NOT_SENT_LOG_INTERVAL_NANOS) {
+            return;
+        }
+        lastNotSentLogNanos = now;
+        notSentLogBudget--;
+        Reference.LOGGER.warn("[print] placement not sent at {}: {}", pos, result);
+        if (notSentLogBudget == 0) {
+            Reference.LOGGER.warn("[print] further placement diagnostics suppressed for this session");
         }
     }
 
