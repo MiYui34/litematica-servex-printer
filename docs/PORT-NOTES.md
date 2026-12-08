@@ -40,7 +40,7 @@
 | 项 | 实现位置 |
 | --- | --- |
 | 数据包放置（`placeUsePacket`，默认关） | `Configs.Placement.PRINT_USE_PACKET` → `ActionManager.sendQueue` → `MixinMultiPlayerGameMode#litematica_printer$useItemOn(localPrediction)` |
-| 数据包放置的节奏（SGU 同款） | 侧面放置时**本 tick 只转身、下一 tick 才发 `ServerboundUseItemOnPacket`**：`PrintPlacementExecutor#adjustHorizontalLook` 在数据包模式下保留 `waitForHorizontalLook`，`ActionManager#shouldWaitForServerLook` 返回 `WAITING_FOR_LOOK`，`TickScheduler#advancePendingLookQueue` 下一 tick 重发队列并暂停扫描 |
+| 数据包放置的节奏（SGU 同款） | 原版点击需要水平视线时，`ActionManager` 先发转向包；下一 tick 由 `TickScheduler` 发送点击并结束本轮扫描。轻松放置使用协议命中点 |
 | 数据包破坏（`breakUsePacket`，默认关） | `Configs.Break.BREAK_USE_PACKET` → `InteractionUtils.continueDestroyBlock(...)` 的 `localPrediction` |
 | 数据包模式下的物品切换 | `InventoryUtils.swapItemToMainHand` 增加 `ServerboundContainerClickPacket`（含 `HashedStack` 快照）分支 |
 | 17 个 guide 的「错误状态方块破坏」 | `guide/guides/{Campfire,Candle,Chest,Comparator,Door,EndPortalFrame,FenceGate,FlowerBed,FlowerPot,Piston,Repeater,SeaPickle,Slab,Snow,Stair,TrapDoor,Vine}Guide` |
@@ -102,7 +102,7 @@
 前置：
 
 - JDK **25**（`C:\Program Files\Zulu\zulu-25`）；Gradle **9.7.1**
-  （`~/.gradle/wrapper/dists/gradle-9.7.1-bin/.../gradle-9.7.1/bin/gradle.bat`；wrapper 里的 9.5.1 不可用）
+  （可使用仓库内的 Gradle Wrapper）
 - `libs/` 下需要外部模组 jar（构建脚本按 URL 下载，网络不稳时手动放入可跳过）：
   `quickshulker-3.1.0-26.1.jar` / `quickshulker-3.1.0-26.2.jar`（`libs/` 被 .gitignore 忽略）
 
@@ -110,7 +110,7 @@
 
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Zulu\zulu-25'
-& 'C:\Users\Admin\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat' :26.1:build :26.2:build --console=plain
+& 'C:\Users\Admin\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat' :26.1:build :26.2:build verifyArchitecture --console=plain
 ```
 
 产物：`versions/26.1/build/libs/litematica-printer-26.1-*.jar`、`versions/26.2/build/libs/litematica-printer-26.2-*.jar`。
@@ -195,8 +195,7 @@ Fabric Loader + Fabric API + MaLiLib + Litematica（版本见各 `versions/*/gra
 | 破坏 | `ServerboundPlayerActionPacket` | 原版包 |
 | 告示牌 | `ServerboundSignUpdatePacket` | 原版包 |
 
-因此「旧服务端 + 新客户端」既不需要远程开容器，也不需要服务端安装本模组；代价是材料必须放在玩家自己的背包
-（含快捷潜影盒）里，跨容器取料只在装了本模组的服务端上可用。
+因此「旧服务端 + 新客户端」既不需要远程开容器，也不需要服务端安装本模组。材料取自玩家背包和快捷潜影盒。
 
 ## 7. 高延迟服务器上的建议设置
 
