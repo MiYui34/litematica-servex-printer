@@ -44,13 +44,8 @@ final class TickScheduler implements RuntimeComponent {
 
         boolean lagPaused = this.pauseForLagCheck();
         boolean inventoryBusy = !lagPaused && this.pauseForInventoryState("shared_precheck");
-        // Keep the number of unconfirmed placements small. Each click is a client-side prediction;
-        // firing a hundred of them per tick desynchronises the prediction windows, which shows up as
-        // ghost blocks (the server keeps "air" where the client already drew a block) and as extra
-        // clicks on faces the server no longer sees.
-        boolean placementBacklog = !lagPaused && !inventoryBusy && this.pauseForPendingPlacements();
         TickContext context = TickContext.capture();
-        if (!inventoryBusy && !lagPaused && !placementBacklog) {
+        if (!inventoryBusy && !lagPaused) {
             this.resume();
         }
         for (FeatureModuleBase handler : this.modules) {
@@ -58,7 +53,7 @@ final class TickScheduler implements RuntimeComponent {
                 handler.tick(context);
             }
         }
-        if (lagPaused || inventoryBusy || placementBacklog) {
+        if (lagPaused || inventoryBusy) {
             return;
         }
         if (this.runtime.actionBroker().isWaitingForLook()) {
@@ -144,24 +139,6 @@ final class TickScheduler implements RuntimeComponent {
 
     static boolean shouldPauseActions(boolean inventoryBusy, boolean containerLease) {
         return inventoryBusy || containerLease;
-    }
-
-    private boolean pauseForPendingPlacements() {
-        int limit = pendingPlacementLimit();
-        int pending = this.runtime.hudStats().pendingPrintPlacementCount();
-        if (pending < limit) {
-            return false;
-        }
-        this.pause("pending_placements pending=" + pending + " limit=" + limit);
-        return true;
-    }
-
-    static int pendingPlacementLimit() {
-        int configured = Configs.Placement.PLACE_BLOCKS_PER_TICK.getIntegerValue();
-        if (configured <= 0) {
-            return 10;
-        }
-        return Math.min(32, Math.max(2, configured * 2));
     }
 
     private boolean pauseForLagCheck() {

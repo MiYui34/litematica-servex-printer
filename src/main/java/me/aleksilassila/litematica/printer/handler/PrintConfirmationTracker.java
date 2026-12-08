@@ -35,11 +35,6 @@ final class PrintConfirmationTracker {
         return this.pendingStates.containsKey(pos);
     }
 
-    /** Number of placements that are still waiting for the authoritative block state. */
-    int pendingCount() {
-        return this.pendingStates.size();
-    }
-
     /** Re-arms the timeout of an already tracked placement without changing its expected state. */
     boolean extend(BlockPos pos, long currentTick, int timeoutTicks) {
         PendingBlockState pending = this.pendingStates.get(pos);
