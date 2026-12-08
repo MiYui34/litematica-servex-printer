@@ -27,7 +27,7 @@ fi
 
 mapfile -t wrapper_jars < <(
   find "$MODRINTH_FILE_DIR" -maxdepth 1 -type f \
-    -name 'litematica-printer-*.jar' \
+    -name 'litematica-servex-printer-*.jar' \
     ! -name '*-sources.jar' \
     ! -name '*-dev.jar' \
     ! -name '*-shadow.jar' \
@@ -42,7 +42,7 @@ fi
 
 wrapper_jar="${wrapper_jars[0]}"
 filename="$(basename "$wrapper_jar")"
-artifact_version="${filename#litematica-printer-}"
+artifact_version="${filename#litematica-servex-printer-}"
 artifact_version="${artifact_version%.jar}"
 
 if [[ -z "$artifact_version" || "$artifact_version" == "$filename" ]]; then

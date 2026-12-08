@@ -112,7 +112,7 @@ $env:JAVA_HOME='C:\Program Files\Zulu\zulu-25'
 & 'C:\Users\Admin\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat' :26.1:build :26.2:build verifyArchitecture --console=plain
 ```
 
-产物：`versions/26.1/build/libs/litematica-printer-26.1-*.jar`、`versions/26.2/build/libs/litematica-printer-26.2-*.jar`。
+产物：`versions/26.1/build/libs/litematica-servex-printer-26.1-*.jar`、`versions/26.2/build/libs/litematica-servex-printer-26.2-*.jar`。
 
 ## 5. 运行依赖
 
