@@ -142,14 +142,6 @@ public final class ActionBroker implements RuntimeComponent, ActionPort {
         this.delegate.setLook(look);
     }
 
-    public void setWaitForHorizontalLook(boolean waitForHorizontalLook) {
-        this.delegate.setWaitForHorizontalLook(waitForHorizontalLook);
-    }
-
-    public void setNeedWaitModifyLookFromAction(boolean actionRequiresWaitModifyLook) {
-        this.delegate.setNeedWaitModifyLookFromAction(actionRequiresWaitModifyLook);
-    }
-
     public void setShift(LocalPlayer player, boolean shift) {
         this.delegate.setShift(player, shift);
     }

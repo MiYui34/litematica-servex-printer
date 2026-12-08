@@ -7,7 +7,6 @@ import me.aleksilassila.litematica.printer.guide.Result;
 import me.aleksilassila.litematica.printer.printer.PrinterUtils;
 import me.aleksilassila.litematica.printer.printer.SchematicBlockContext;
 import me.aleksilassila.litematica.printer.printer.action.Action;
-import me.aleksilassila.litematica.printer.printer.action.ClickAction;
 import me.aleksilassila.litematica.printer.utils.InteractionUtils;
 import me.aleksilassila.litematica.printer.utils.minecraft.DirectionUtils;
 import net.minecraft.core.BlockPos;
@@ -36,7 +35,7 @@ public class SlabGuide extends Guide {
     @Override
     protected Result onBuildActionMissingBlock(BlockMatchResult state) {
         // DOUBLE + WRONG_STATE：在已有单层台阶上点击另一面来合并
-        // 交给 onBuildActionWrongState 处理（使用 ClickAction 直接点击方块本身）
+        // 交给 onBuildActionWrongState 处理。
         if (slabType == SlabType.DOUBLE && state == BlockMatchResult.WRONG_STATE) {
             return Result.SKIP;
         }
@@ -81,18 +80,10 @@ public class SlabGuide extends Guide {
     @Override
     protected Result onBuildActionWrongState(BlockMatchResult state) {
 
-        // DOUBLE：在已有单层台阶上点击另一面来合并成双层
-        // 使用 ClickAction 直接点击方块本身，因为普通 Action 的 getValidSide
-        // 会检查相邻方块是否可点击——台阶上方通常是空气，UP 面会被过滤掉
-        if (slabType == SlabType.DOUBLE) {
-            if (currentState.hasProperty(SlabBlock.TYPE)) {
-                SlabType current = getProperty(currentState, SlabBlock.TYPE).orElse(SlabType.BOTTOM);
-                // 点击面应该是当前台阶的「缺失面」：BOTTOM 台阶缺上方 → 点 UP，TOP 台阶缺下方 → 点 DOWN
-                Direction clickFace = current == SlabType.BOTTOM ? Direction.UP : Direction.DOWN;
-                return Result.success(new ClickAction()
-                        .setSides(clickFace)
-                        .setItem(requiredBlock.asItem()));
-            }
+        if (slabType == SlabType.DOUBLE && currentState.hasProperty(SlabBlock.TYPE)) {
+            SlabType current = currentState.getValue(SlabBlock.TYPE);
+            Direction supportSide = current == SlabType.BOTTOM ? Direction.DOWN : Direction.UP;
+            return Result.success(new Action().setSides(supportSide).setItem(requiredBlock.asItem()));
         }
 
         // 台阶类型不一致且无法合并 → 根据配置决定是否破坏

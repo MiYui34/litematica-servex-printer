@@ -12,7 +12,6 @@ import me.aleksilassila.litematica.printer.interfaces.Implementation;
 import me.aleksilassila.litematica.printer.printer.action.ActionPort;
 import me.aleksilassila.litematica.printer.printer.PlacementRateController;
 import me.aleksilassila.litematica.printer.printer.MissingMaterialTracker;
-import me.aleksilassila.litematica.printer.printer.PlayerLook;
 import me.aleksilassila.litematica.printer.printer.SchematicBlockContext;
 import me.aleksilassila.litematica.printer.printer.action.Action;
 import me.aleksilassila.litematica.printer.printer.action.ClickAction;
@@ -20,13 +19,11 @@ import me.aleksilassila.litematica.printer.utils.ConfigUtils;
 import me.aleksilassila.litematica.printer.utils.CooldownUtils;
 import me.aleksilassila.litematica.printer.utils.InventoryUtils;
 import me.aleksilassila.litematica.printer.utils.InventorySwitchGuard;
-import me.aleksilassila.litematica.printer.utils.minecraft.DirectionUtils;
 import me.aleksilassila.litematica.printer.utils.minecraft.MessageUtils;
 import me.aleksilassila.litematica.printer.integration.litematica.LitematicaAdapter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.phys.Vec3;
@@ -46,7 +43,6 @@ public final class PrintPlacementExecutor {
     private final FallingPlacementTracker fallingPlacements;
     private final MaterialRequestCoordinator materialRequests;
     private final PlacementRateController placementRateController;
-    private static final Item[] EMPTY_HAND_ITEMS = {Items.AIR};
     private static final long RESERVE_NOTICE_COOLDOWN_TICKS = 100L;
     private static final long NOT_SENT_LOG_INTERVAL_NANOS = 200_000_000L;
     private static int notSentLogBudget = 200;
@@ -79,12 +75,17 @@ public final class PrintPlacementExecutor {
         BlockPos blockPos = context.blockPos;
         if (Configs.Placement.FALLING_CHECK.getBooleanValue() && context.requiredState.getBlock() instanceof FallingBlock) {
             BlockPos downPos = blockPos.below();
-            if (FallingBlock.isFree(context.level.getBlockState(downPos))) {
+            var support = context.level.getBlockState(downPos);
+            if (FallingBlock.isFree(support)) {
                 this.hudStats.recordDeferred(HudStatsManager.Mode.PRINT, HudStatus.FALLING_NO_SUPPORT);
                 MessageUtils.setOverlayMessage(I18n.FALLING_BLOCK_NO_SUPPORT.getName(context.requiredBlockName().getString()));
                 // Do not hot-retry an unchanged unsupported column. PRINT invalidation expands a
                 // support block update to its neighbours, so this target is discovered again as
                 // soon as the block below changes while unrelated columns keep printing.
+                return PrintPlacementResult.worldBlocked();
+            }
+            if (this.litematica.isSchematicBlock(downPos) && !support.equals(context.schematic.getBlockState(downPos))) {
+                MessageUtils.setOverlayMessage(I18n.FALLING_BLOCK_MISMATCH.getName(context.requiredBlockName().getString()));
                 return PrintPlacementResult.worldBlocked();
             }
         }
@@ -95,12 +96,15 @@ public final class PrintPlacementExecutor {
             return PrintPlacementResult.failure(false, shouldStopAfterTaskAction(taskAction));
         }
 
-        Item[] requiredItems = normalizeRequiredItems(action.getRequiredItems(context.requiredState.getBlock()));
+        Item[] requiredItems = action.getRequiredItems(context.requiredState.getBlock());
         Predicate<ItemStack> requiredStackPredicate = action.getRequiredStackPredicate();
         boolean reserveItems = Configs.Print.PRINT_RESERVE_ITEMS.getBooleanValue();
         int reserveCount = Configs.Print.PRINT_RESERVE_ITEM_COUNT.getIntegerValue();
         boolean itemReady;
-        if (requiredStackPredicate == null) {
+        if (action instanceof ClickAction && requiredItems == null && requiredStackPredicate == null) {
+            // Door toggles and similar interactions use the current hand.
+            itemReady = true;
+        } else if (requiredStackPredicate == null) {
             itemReady = reserveItems
                     ? InventoryUtils.switchToItemsWithReserve(context.client.player, requiredItems, reserveCount)
                     : InventoryUtils.switchToItems(context.client.player, requiredItems);
@@ -119,9 +123,12 @@ public final class PrintPlacementExecutor {
                     );
         }
         if (!itemReady) {
-            boolean retrievalPending =
-                    this.inventorySwitchGuard.isWaiting()
-                            || this.actionBroker.isResourceHeld(ResourceLease.INVENTORY);
+            if (this.inventorySwitchGuard.isWaiting()) {
+                this.hudStats.recordDeferred(HudStatsManager.Mode.PRINT, HudStatus.WAITING_ITEM_SYNC);
+                return PrintPlacementResult.deferred(true);
+            }
+            boolean retrievalPending = this.materialRequests.isBusy()
+                    || this.actionBroker.isResourceHeld(ResourceLease.INVENTORY);
             ItemStack reserveBlockedStack = reserveItems
                     ? InventoryUtils.findReserveBlockedStack(
                             context.client.player,
@@ -131,16 +138,6 @@ public final class PrintPlacementExecutor {
                     )
                     : ItemStack.EMPTY;
             if (retrievalPending) {
-                if (!this.materialRequests.isBusy()) {
-                    this.hudStats.recordDeferred(HudStatsManager.Mode.PRINT, HudStatus.MISSING_MATERIAL);
-                    this.missingMaterials.recordMissing(
-                            requiredItems,
-                            requiredStackPredicate,
-                            action.getRequiredCreativeStack(),
-                            context.level.getGameTime()
-                    );
-                    return PrintPlacementResult.failure(false, shouldStopAfterTaskAction(taskAction));
-                }
                 this.hudStats.recordDeferred(HudStatsManager.Mode.PRINT, HudStatus.WAITING_RETRIEVAL);
                 // The HUD describes what is currently absent from the player inventory. Keep the
                 // requirement visible while an external material provider is working; tick() removes it
@@ -197,8 +194,7 @@ public final class PrintPlacementExecutor {
         if (hitModifier != null) {
             this.actionBroker.useProtocolHitModifier(hitModifier);
         }
-        this.actionBroker.setLook(adjustHorizontalLook(action.getPlayerLook(), context));
-        this.actionBroker.setNeedWaitModifyLookFromAction(action.isNeedWaitModifyLook());
+        this.actionBroker.setLook(action.getPlayerLook());
         boolean consumedEffectiveExecution = action.isConsumeEffectiveExecution();
         int cooldownTicks = action.getCooldownTicksOverride() >= 0
                 ? action.getCooldownTicksOverride()
@@ -343,27 +339,6 @@ public final class PrintPlacementExecutor {
         return (Implementation.isInteractive(context.level.getBlockState(context.blockPos.relative(side)).getBlock())
                 && !(action instanceof ClickAction))
                 || Configs.Print.PRINT_FORCED_SNEAK.getBooleanValue();
-    }
-
-    @Nullable
-    private PlayerLook adjustHorizontalLook(@Nullable PlayerLook playerLook, SchematicBlockContext context) {
-        if (playerLook == null) {
-            return null;
-        }
-        Direction primaryLookDirection = DirectionUtils.orderedByNearest(playerLook.getYaw(), playerLook.getPitch())[0];
-        if (primaryLookDirection.getAxis().isHorizontal()) {
-            float currentPitch = context.client.player.getXRot();
-            currentPitch = Math.max(-40.0F, Math.min(40.0F, currentPitch));
-            // SGU 的数据包打印总是「先转身，下一 tick 再发放置包」；本地预测模式不需要这个等待，
-            // 但数据包模式跳过它就会让服务端用旧视角处理点击（有反作弊/交互校验的服务器会拒绝或放错）。
-            this.actionBroker.setWaitForHorizontalLook(Configs.Placement.PRINT_USE_PACKET.getBooleanValue());
-            return new PlayerLook(playerLook.getYaw(), currentPitch);
-        }
-        return playerLook;
-    }
-
-    private static Item[] normalizeRequiredItems(@Nullable Item[] requiredItems) {
-        return requiredItems == null || requiredItems.length == 0 ? EMPTY_HAND_ITEMS : requiredItems;
     }
 
     private static boolean shouldStopAfterTaskAction(@Nullable PrintTaskAction taskAction) {

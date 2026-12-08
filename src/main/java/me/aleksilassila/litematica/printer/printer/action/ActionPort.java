@@ -18,7 +18,7 @@ import java.util.function.Predicate;
 
 /** Feature-facing action capability, independent of the queue implementation. */
 public interface ActionPort {
-    enum ActionSource { GENERIC, PRINT, FILL, COVER, FLUID }
+    enum ActionSource { GENERIC, PRINT }
 
     enum SendResult {
         /** The local interaction did not return FAIL; this does not confirm a server world update. */
@@ -64,10 +64,6 @@ public interface ActionPort {
     @Nullable PlayerLook getLook();
 
     void setLook(@Nullable PlayerLook look);
-
-    void setWaitForHorizontalLook(boolean waitForHorizontalLook);
-
-    void setNeedWaitModifyLookFromAction(boolean actionRequiresWaitModifyLook);
 
     void setShift(LocalPlayer player, boolean shift);
 

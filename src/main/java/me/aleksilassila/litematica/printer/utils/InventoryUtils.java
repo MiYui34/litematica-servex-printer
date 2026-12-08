@@ -114,7 +114,9 @@ public class InventoryUtils {
 
     public static void setHotbarSlot(int slot, Inventory inventory) {
         setSelectedSlot(inventory, slot);
-        syncSelectedHotbarSlot();
+        if (Configs.Placement.PRINT_USE_PACKET.getBooleanValue()) {
+            syncSelectedHotbarSlot();
+        }
     }
 
     public static void syncSelectedHotbarSlot() {

@@ -32,8 +32,7 @@ public class ObserverGuide extends Guide {
 
         if (!Configs.Print.SAFELY_OBSERVER.getBooleanValue()) {
             return Result.success(new Action()
-                    .setLookDirection(facing)
-                    .setNeedWaitModifyLook());
+                    .setLookDirection(facing));
         }
 
         // 安全放置模式
@@ -112,8 +111,7 @@ public class ObserverGuide extends Guide {
 
     private static Action placementAction(Direction facing) {
         return new Action()
-                .setLookDirection(facing)
-                .setNeedWaitModifyLook();
+                .setLookDirection(facing);
     }
 
     private static boolean isObserverInputChainReady(SchematicBlockContext start) {

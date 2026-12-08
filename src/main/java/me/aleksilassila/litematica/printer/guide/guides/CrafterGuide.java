@@ -24,16 +24,13 @@ public class CrafterGuide extends Guide {
         Direction rotation = frontAndTop.top().getOpposite();
         if (facing == Direction.UP) {
             return Result.success(new Action()
-                    .setLookDirection(rotation, Direction.UP)
-                    .setNeedWaitModifyLook());
+                    .setLookDirection(rotation, Direction.UP));
         } else if (facing == Direction.DOWN) {
             return Result.success(new Action()
-                    .setLookDirection(rotation.getOpposite(), Direction.DOWN)
-                    .setNeedWaitModifyLook());
+                    .setLookDirection(rotation.getOpposite(), Direction.DOWN));
         } else {
             return Result.success(new Action()
-                    .setLookDirection(facing, facing)
-                    .setNeedWaitModifyLook());
+                    .setLookDirection(facing, facing));
         }
     }
 

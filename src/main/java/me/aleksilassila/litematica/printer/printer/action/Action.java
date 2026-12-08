@@ -52,8 +52,6 @@ public class Action {
     @Getter
     protected int clickRepeatCount = 1;
     @Getter
-    protected boolean needWaitModifyLook = false;
-    @Getter
     @Nullable
     protected Predicate<ItemStack> requiredStackPredicate;
     @Getter
@@ -78,15 +76,6 @@ public class Action {
     public Action setLookDirection(Direction lookDirectionYaw, Direction lookDirectionPitch) {
         this.playerLook = new PlayerLook(lookDirectionYaw, lookDirectionPitch);
         return this;
-    }
-
-    public Action setNeedWaitModifyLook(boolean needWaitModifyLook) {
-        this.needWaitModifyLook = needWaitModifyLook;
-        return this;
-    }
-
-    public Action setNeedWaitModifyLook() {
-        return this.setNeedWaitModifyLook(true);
     }
 
     public @Nullable Item[] getRequiredItems(Block backup) {

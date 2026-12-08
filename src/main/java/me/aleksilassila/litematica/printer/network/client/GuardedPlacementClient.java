@@ -2,7 +2,6 @@ package me.aleksilassila.litematica.printer.network.client;
 
 import me.aleksilassila.litematica.printer.network.payload.GuardedUseItemOnPayload;
 import me.aleksilassila.litematica.printer.runtime.RuntimeAccess;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -40,8 +39,7 @@ public final class GuardedPlacementClient implements AutoCloseable {
     public static Packet<?> wrap(Packet<?> packet) {
         GuardedPlacementClient scope = active;
         if (scope == null || scope.pos == null
-                || !(packet instanceof ServerboundUseItemOnPacket click)
-                || !ClientPlayNetworking.canSend(GuardedUseItemOnPayload.TYPE)) {
+                || !(packet instanceof ServerboundUseItemOnPacket click)) {
             return packet;
         }
         int sequence = click.getSequence();

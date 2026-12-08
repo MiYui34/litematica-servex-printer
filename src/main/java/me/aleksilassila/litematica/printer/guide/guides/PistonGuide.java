@@ -32,8 +32,7 @@ public class PistonGuide extends Guide {
             return Result.SKIP;
         }
         return Result.success(new Action()
-                .setLookDirection(facing.getOpposite())
-                .setNeedWaitModifyLook());
+                .setLookDirection(facing.getOpposite()));
     }
 
     @Override

@@ -15,7 +15,6 @@ import me.aleksilassila.litematica.printer.utils.minecraft.NetworkUtils;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
 
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
@@ -39,28 +38,19 @@ import net.minecraft.world.entity.player.Input;
 
 @SuppressWarnings("SpellCheckingInspection")
 public class ActionManager {
-    private static final float LOOK_SETTLED_EPSILON_DEGREES = 1.0F;
     private static final double STALE_WAIT_MOVE_DISTANCE_SQR = 0.75D * 0.75D;
     private QueuedClick queuedClick;
     private final InteractionScreenSessions screenSessions = new InteractionScreenSessions();
     @Nullable
     private PlayerLook look;
     private boolean needWaitModifyLook = false;
-    private boolean waitForHorizontalLook = true;
-    private boolean actionRequiresWaitModifyLook = false;
-    private long lastQueuedLookTick = Long.MIN_VALUE;
-    private float lastQueuedLookYaw;
-    private float lastQueuedLookPitch;
     private boolean printerInteractionActive;
     private boolean easyPlaceProtocolActive;
     private ActionSource activeSource = ActionSource.GENERIC;
 
     public enum ActionSource {
         GENERIC,
-        PRINT,
-        FILL,
-        COVER,
-        FLUID
+        PRINT
     }
 
     public enum SendResult {
@@ -162,17 +152,14 @@ public class ActionManager {
         if (shouldDropStaleQueuedClick(player, click)) {
             return this.finish(click, SendResult.STALE_POSITION);
         }
-        if (!needWaitModifyLook && look != null && shouldSendQueuedLook(look)) {
+        if (!needWaitModifyLook && look != null) {
             NetworkUtils.sendLookPacket(player, look);
-            this.recordQueuedLook(look);
+            if (requiresLookTick(look, click.useProtocol)) {
+                needWaitModifyLook = true;
+                return SendResult.WAITING_FOR_LOOK;
+            }
         }
-        if (shouldWaitForServerLook(player, click)) {
-            needWaitModifyLook = true;
-            return SendResult.WAITING_FOR_LOOK;
-        }
-        if (needWaitModifyLook) {
-            needWaitModifyLook = false;
-        }
+        needWaitModifyLook = false;
         if (!isHoldingExpectedItem(player, click)) {
             return this.finish(click, SendResult.HELD_ITEM_CHANGED);
         }
@@ -280,7 +267,7 @@ public class ActionManager {
 
     private void armTaskAnvilScreenSuppression(QueuedClick click) {
         if (!this.screenSessions.hasManualAnvilScreenAllowance(System.nanoTime())
-                && (click.source == ActionSource.PRINT || click.source == ActionSource.FILL || click.source == ActionSource.COVER)
+                && click.source == ActionSource.PRINT
                 && Reference.MINECRAFT.level != null
                 && Reference.MINECRAFT.level.getBlockState(click.target).getBlock() instanceof AnvilBlock) {
             this.screenSessions.armTaskAnvilScreen(System.nanoTime());
@@ -301,6 +288,7 @@ public class ActionManager {
 
     private static int getReserveAllowance(LocalPlayer player, QueuedClick click) {
         if (click.source != ActionSource.PRINT
+                || (click.expectedItems == null && click.expectedStackPredicate == null)
                 || !Configs.Print.PRINT_RESERVE_ITEMS.getBooleanValue()) {
             return Integer.MAX_VALUE;
         }
@@ -384,24 +372,9 @@ public class ActionManager {
         NetworkUtils.sendPacket(packet);
     }
 
-    public void setWaitForHorizontalLook(boolean waitForHorizontalLook) {
-        this.waitForHorizontalLook = waitForHorizontalLook;
-    }
-
-    public void setNeedWaitModifyLookFromAction(boolean actionRequiresWaitModifyLook) {
-        this.actionRequiresWaitModifyLook = actionRequiresWaitModifyLook;
-    }
-
-    private boolean shouldWaitForServerLook(LocalPlayer player, QueuedClick click) {
-        if ((!this.waitForHorizontalLook && !this.actionRequiresWaitModifyLook)
-                || click.useProtocol
-                || this.needWaitModifyLook
-                || this.look == null) {
-            return false;
-        }
-        Direction lookDirection = DirectionUtils.orderedByNearest(this.look.yaw, this.look.pitch)[0];
-        return lookDirection.getAxis().isHorizontal()
-                && !isPlayerLookSettled(player, this.look);
+    static boolean requiresLookTick(PlayerLook look, boolean protocolHit) {
+        // SGU sends rotation first even when the local camera already faces this direction.
+        return !protocolHit && DirectionUtils.orderedByNearest(look.yaw, look.pitch)[0].getAxis().isHorizontal();
     }
 
     private boolean shouldDropStaleQueuedClick(LocalPlayer player, QueuedClick click) {
@@ -432,31 +405,9 @@ public class ActionManager {
         return false;
     }
 
-    private static boolean isPlayerLookSettled(LocalPlayer player, PlayerLook look) {
-        return Math.abs(Mth.wrapDegrees(player.getYRot() - look.yaw)) <= LOOK_SETTLED_EPSILON_DEGREES
-                && Math.abs(player.getXRot() - look.pitch) <= LOOK_SETTLED_EPSILON_DEGREES;
-    }
-
-    private boolean shouldSendQueuedLook(PlayerLook look) {
-        long tick = Reference.MINECRAFT.level == null ? Long.MIN_VALUE : Reference.MINECRAFT.level.getGameTime();
-        if (tick == Long.MIN_VALUE || this.lastQueuedLookTick != tick) {
-            return true;
-        }
-        return Math.abs(Mth.wrapDegrees(this.lastQueuedLookYaw - look.yaw)) > LOOK_SETTLED_EPSILON_DEGREES
-                || Math.abs(this.lastQueuedLookPitch - look.pitch) > LOOK_SETTLED_EPSILON_DEGREES;
-    }
-
-    private void recordQueuedLook(PlayerLook look) {
-        this.lastQueuedLookTick = Reference.MINECRAFT.level == null ? Long.MIN_VALUE : Reference.MINECRAFT.level.getGameTime();
-        this.lastQueuedLookYaw = look.yaw;
-        this.lastQueuedLookPitch = look.pitch;
-    }
-
     public void clearQueue() {
         this.queuedClick = null;
         this.needWaitModifyLook = false;
-        this.waitForHorizontalLook = true;
-        this.actionRequiresWaitModifyLook = false;
         this.look = null;
         this.printerInteractionActive = false;
         this.easyPlaceProtocolActive = false;

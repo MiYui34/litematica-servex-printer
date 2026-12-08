@@ -29,21 +29,17 @@ public class FlowerPotGuide extends Guide {
 
     @Override
     protected Result onBuildActionWrongBlock(BlockMatchResult state) {
-        if (requiredBlock instanceof FlowerPotBlock potBlock) {
-            Block content = potBlock.getPotted();
-            if (content != Blocks.AIR) {
-                // 花盆里的植物不对 → 根据配置决定是否破坏
-                if (currentBlock instanceof FlowerPotBlock currentPotBlock) {
-                    Block currentContent = currentPotBlock.getPotted();
-                    if (currentContent != Blocks.AIR && currentContent != content
-                            && Configs.Print.BREAK_WRONG_BLOCK.getBooleanValue()
-                            && InteractionUtils.canBreakBlock(blockPos)
-                            && InteractionUtils.breakRestriction(currentState)) {
-                        InteractionUtils.getRuntime().add(context);
-                        return Result.SKIP;
-                    }
+        if (requiredBlock instanceof FlowerPotBlock requiredPot && currentBlock instanceof FlowerPotBlock currentPot) {
+            Block requiredPlant = requiredPot.getPotted();
+            Block currentPlant = currentPot.getPotted();
+            if (requiredPlant != Blocks.AIR) {
+                if (currentPlant == Blocks.AIR) {
+                    return Result.success(new ClickAction().setItem(requiredPlant.asItem()).setRequiresSupport());
                 }
-                return Result.success(new ClickAction().setItem(content.asItem()));
+                if (requiredPlant != currentPlant && Configs.Print.BREAK_WRONG_BLOCK.getBooleanValue()
+                        && InteractionUtils.canBreakBlock(blockPos) && InteractionUtils.breakRestriction(currentState)) {
+                    InteractionUtils.getRuntime().add(context);
+                }
             }
         }
         return Result.SKIP;

@@ -49,9 +49,6 @@ final class TickScheduler implements RuntimeComponent {
         // ghost blocks (the server keeps "air" where the client already drew a block) and as extra
         // clicks on faces the server no longer sees.
         boolean placementBacklog = !lagPaused && !inventoryBusy && this.pauseForPendingPlacements();
-        if (!lagPaused && !inventoryBusy) {
-            this.advancePendingLookQueue(mc);
-        }
         TickContext context = TickContext.capture();
         if (!inventoryBusy && !lagPaused && !placementBacklog) {
             this.resume();
@@ -62,6 +59,11 @@ final class TickScheduler implements RuntimeComponent {
             }
         }
         if (lagPaused || inventoryBusy || placementBacklog) {
+            return;
+        }
+        if (this.runtime.actionBroker().isWaitingForLook()) {
+            this.pause("send_queue_wait_modify_look");
+            this.runtime.actionBroker().sendQueue(mc.player);
             return;
         }
         int actionableCount = Math.max(0, this.modules.size() - 1);
@@ -144,14 +146,6 @@ final class TickScheduler implements RuntimeComponent {
         return inventoryBusy || containerLease;
     }
 
-    private void advancePendingLookQueue(Minecraft mc) {
-        if (!this.runtime.actionBroker().isWaitingForLook()) {
-            return;
-        }
-        this.pause("send_queue_wait_modify_look");
-        this.runtime.actionBroker().sendQueue(mc.player);
-    }
-
     private boolean pauseForPendingPlacements() {
         int limit = pendingPlacementLimit();
         int pending = this.runtime.hudStats().pendingPrintPlacementCount();
@@ -185,6 +179,7 @@ final class TickScheduler implements RuntimeComponent {
     private boolean pauseForHandlerPrecheck(FeatureModuleBase handler) {
         if (this.runtime.actionBroker().isResourceHeldByOther(ResourceLease.LOOK, handler.getId())) {
             this.pause("action_wait_modify_look handler=" + handler.getId());
+            return true;
         }
         return false;
     }

@@ -5,8 +5,11 @@ import me.aleksilassila.litematica.printer.guide.Result;
 import me.aleksilassila.litematica.printer.guide.Guide;
 import me.aleksilassila.litematica.printer.guide.DefaultGuide;
 import me.aleksilassila.litematica.printer.guide.guides.SkullGuide;
+import me.aleksilassila.litematica.printer.guide.guides.FlowerPotGuide;
+import me.aleksilassila.litematica.printer.guide.guides.SlabGuide;
 import me.aleksilassila.litematica.printer.printer.SchematicBlockContext;
 import me.aleksilassila.litematica.printer.printer.action.Action;
+import me.aleksilassila.litematica.printer.printer.action.ClickAction;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.core.BlockPos;
@@ -16,6 +19,7 @@ import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.WallSkullBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 //#if MC >= 12006
@@ -84,6 +88,27 @@ class InventoryRegressionTest {
         assertEquals(rotation, Math.floorMod(Math.round(action.getPlayerLook().getYaw() * 16 / 360), 16));
         assertTrue(action.getSides().containsKey(Direction.DOWN));
     }
+    @Test void plantIsUsedOnlyOnAnEmptyFlowerPot() throws Exception {
+        var ctx = context(Blocks.POTTED_POPPY.defaultBlockState());
+        set(ctx, "currentState", Blocks.STONE.defaultBlockState());
+        assertTrue(new FlowerPotGuide(ctx).buildAction(BlockMatchResult.WRONG_BLOCK).skipOtherGuide());
+        set(ctx, "currentState", Blocks.FLOWER_POT.defaultBlockState());
+        Action action = new FlowerPotGuide(ctx).buildAction(BlockMatchResult.WRONG_BLOCK).action();
+        assertInstanceOf(ClickAction.class, action);
+        assertArrayEquals(new Object[]{Items.POPPY}, action.getRequiredItems(Blocks.POTTED_POPPY));
+    }
+
+    @ParameterizedTest @EnumSource(value = SlabType.class, names = {"BOTTOM", "TOP"})
+    void completingDoubleSlabUsesSguPlacementSide(SlabType current) throws Exception {
+        var slab = Blocks.OAK_SLAB.defaultBlockState();
+        var ctx = context(slab.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE));
+        set(ctx, "currentState", slab.setValue(BlockStateProperties.SLAB_TYPE, current));
+        Action action = new SlabGuide(ctx).buildAction(BlockMatchResult.WRONG_STATE).action();
+        assertEquals(Action.class, action.getClass());
+        assertEquals(java.util.Set.of(current == SlabType.BOTTOM ? Direction.DOWN : Direction.UP),
+                action.getSides().keySet());
+    }
+
     @Test void filledShulkerMustNotBeSelectedForAnEmptySchematicShulker() throws Exception {
         var required = Blocks.SHULKER_BOX.defaultBlockState();
         Action action = missing(new DefaultGuide(context(required))).action();

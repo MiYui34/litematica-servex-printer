@@ -3,6 +3,8 @@ package me.aleksilassila.litematica.printer.network;
 import io.netty.buffer.Unpooled;
 import me.aleksilassila.litematica.printer.network.payload.GuardedPlacementAckPayload;
 import me.aleksilassila.litematica.printer.network.payload.GuardedUseItemOnPayload;
+import me.aleksilassila.litematica.printer.network.payload.InteractionAckPayload;
+import me.aleksilassila.litematica.printer.network.client.GuardedPlacementClient;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -69,6 +71,31 @@ class GuardedPlacementPayloadTest {
             } finally {
                 buffer.release();
             }
+        }
+    }
+
+    @Test
+    void vanillaClickWithoutGuardedScopeKeepsOriginalPacketAndSequence() {
+        var hit = new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false);
+        var click = new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, 37);
+        assertSame(click, GuardedPlacementClient.wrap(click));
+    }
+
+    @Test
+    void legacyAckStillUsesPackedPositionOneByteKindAndBoolean() {
+        var pos = new BlockPos(-23, 72, 157);
+        var ack = new InteractionAckPayload(pos, InteractionAckPayload.KIND_BREAK, true);
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            InteractionAckPayload.CODEC.encode(buffer, ack);
+            assertEquals(pos.asLong(), buffer.readLong());
+            assertEquals(1, buffer.readByte());
+            assertEquals(1, buffer.readByte());
+            assertEquals(0, buffer.readableBytes());
+            buffer.readerIndex(0);
+            assertEquals(ack, InteractionAckPayload.CODEC.decode(buffer));
+        } finally {
+            buffer.release();
         }
     }
 

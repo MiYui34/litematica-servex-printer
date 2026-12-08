@@ -29,13 +29,6 @@ public final class MaterialSelector {
             items = new Item[]{Items.AIR};
         }
         Inventory inventory = player.getInventory();
-        ItemStack mainHandStack = player.getMainHandItem();
-        for (Item item : items) {
-            if (mainHandStack.getItem().equals(item)
-                    && getConsumableSurplus(player, mainHandStack, null, reserveCount) > 0) {
-                return true;
-            }
-        }
         Minecraft client = Minecraft.getInstance();
         if (PlayerUtils.getAbilities(player).instabuild) {
             return InventoryUtils.setPickedItemToHand(new ItemStack(items[0]), client);
